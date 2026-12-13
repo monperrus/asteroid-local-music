@@ -14,6 +14,16 @@ app restarts and watch reboots.
 The D-Bus session service owns the GStreamer process and the playlist. The
 launcher opens a UI that reconnects to that service.
 
+## Sound card on demand
+
+Before it starts a track, the service runs
+`/usr/local/lib/watch-audio/watch-audio-ensure 30` from
+[asteroid-sawfish-audio](https://github.com/monperrus/asteroid-sawfish-audio)
+(sound on demand), which brings the sound card up if it is down. Meanwhile the
+app shows "Starting sound…", for about 13 s. If the sound is switched off in
+the quick panel, it shows "Sound is off: turn it on in the quick panel." and
+does not play. Without that helper the track starts at once, as before.
+
 ## Output routing
 
 Playback goes to Bluetooth headphones when they are connected, and to the
