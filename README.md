@@ -24,6 +24,10 @@ app shows "Starting sound…", for about 13 s. If the sound is switched off in
 the quick panel, it shows "Sound is off: turn it on in the quick panel." and
 does not play. Without that helper the track starts at once, as before.
 
+Pause freezes the GStreamer process, which keeps its PulseAudio stream and so
+the sound card. After 3 min paused, the service stops the track, so the card
+can go down. Play then starts that track again from the beginning.
+
 ## Output routing
 
 Playback goes to Bluetooth headphones when they are connected, and to the

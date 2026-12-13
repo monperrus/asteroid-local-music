@@ -69,6 +69,7 @@ private:
     QProcess m_process;
     QProcess m_soundCard;   // watch-audio-ensure while it brings the card up
     QTimer m_sinkWatcher;
+    QTimer m_pauseRelease;  // a track paused this long is stopped, so the sound card can go down
     SpeakerAmp m_amplifier;
     QString m_sink;
     qint64 m_playerProcessId = 0;

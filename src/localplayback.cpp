@@ -64,6 +64,12 @@ LocalPlayback::LocalPlayback(QObject *parent) : QObject(parent)
         else setStatus(tr("The sound card did not start."));
     });
     m_sinkWatcher.setInterval(3000);
+    // A paused track keeps its PulseAudio stream (the player is only SIGSTOPped),
+    // which keeps the sound card up. After 3 min, stop it: play then starts the
+    // track again from the beginning.
+    m_pauseRelease.setSingleShot(true);
+    m_pauseRelease.setInterval(3 * 60 * 1000);
+    connect(&m_pauseRelease, &QTimer::timeout, this, [this] { if (m_paused) stop(); });
     connect(&m_sinkWatcher, &QTimer::timeout, this, &LocalPlayback::followSinkChanges);
     connect(this, &LocalPlayback::trackChanged, this, &LocalPlayback::stateChanged);
     connect(this, &LocalPlayback::playingChanged, this, &LocalPlayback::stateChanged);
@@ -164,8 +170,8 @@ void LocalPlayback::playPause()
     if (!playerIsRunning()) {
         if (m_process.state() == QProcess::NotRunning) startCurrentTrack();
     }
-    else if (m_paused) { ::kill(static_cast<pid_t>(m_playerProcessId), SIGCONT); m_paused = false; savePlaybackState(); emit playingChanged(); }
-    else { ::kill(static_cast<pid_t>(m_playerProcessId), SIGSTOP); m_paused = true; savePlaybackState(); emit playingChanged(); }
+    else if (m_paused) { m_pauseRelease.stop(); ::kill(static_cast<pid_t>(m_playerProcessId), SIGCONT); m_paused = false; savePlaybackState(); emit playingChanged(); }
+    else { ::kill(static_cast<pid_t>(m_playerProcessId), SIGSTOP); m_paused = true; m_pauseRelease.start(); savePlaybackState(); emit playingChanged(); }
 }
 
 void LocalPlayback::playTrack(int index)
@@ -194,6 +200,7 @@ void LocalPlayback::stop()
     else if (playerIsRunning()) ::kill(static_cast<pid_t>(m_playerProcessId), SIGKILL);
     m_playerProcessId = 0;
     m_sinkWatcher.stop();
+    m_pauseRelease.stop();
     clearPlaybackState();
     setSink(QString());
     m_paused = false; emit playingChanged();
@@ -332,6 +339,7 @@ void LocalPlayback::finishTrack(bool reachedEnd)
     m_playerProcessId = 0;
     m_paused = false;
     m_sinkWatcher.stop();
+    m_pauseRelease.stop();
     clearPlaybackState();
     emit playingChanged();
 
@@ -444,6 +452,7 @@ void LocalPlayback::restorePlaybackState()
         m_playerProcessId = pid;
         m_currentTrack = track;
         m_paused = pid == savedPid && state.value(QStringLiteral("paused")).toBool();
+        if (m_paused) m_pauseRelease.start();
         if (pid == savedPid)
             sink = state.value(QStringLiteral("sink"), sink).toString();
         setSink(sink);
