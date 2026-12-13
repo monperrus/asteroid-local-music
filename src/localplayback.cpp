@@ -54,6 +54,15 @@ LocalPlayback::LocalPlayback(QObject *parent) : QObject(parent)
     connect(&m_amplifier, &SpeakerAmp::failed, this, [this](const QString &reason) {
         setStatus(reason);
     });
+    m_soundCard.setProcessChannelMode(QProcess::ForwardedChannels);
+    connect(&m_soundCard, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (m_userStopped) { setStatus(QString()); return; }
+        if (exitStatus == QProcess::NormalExit && exitCode == 0) launchCurrentTrack();
+        else if (exitStatus == QProcess::NormalExit && exitCode == 2)
+            setStatus(tr("Sound is off: turn it on in the quick panel."));
+        else setStatus(tr("The sound card did not start."));
+    });
     m_sinkWatcher.setInterval(3000);
     connect(&m_sinkWatcher, &QTimer::timeout, this, &LocalPlayback::followSinkChanges);
     connect(this, &LocalPlayback::trackChanged, this, &LocalPlayback::stateChanged);
@@ -340,7 +349,23 @@ void LocalPlayback::finishTrack(bool reachedEnd)
     }
 }
 
+// Brings the sound card up when it is down (asteroid-sawfish-audio's on-off/):
+// with it down there is no PulseAudio, so nothing plays, Bluetooth included.
+// Absent on other watches: play at once.
+static const QString SoundCardEnsure = QStringLiteral("/usr/local/lib/watch-audio/watch-audio-ensure");
+
 void LocalPlayback::startCurrentTrack()
+{
+    if (m_currentTrack < 0 || m_currentTrack >= m_tracks.size()) return;
+    m_userStopped = false; m_paused = false; setStatus(QString());
+    // A request already running launches whatever track is current when it ends.
+    if (m_soundCard.state() != QProcess::NotRunning) return;
+    if (!QFileInfo::exists(SoundCardEnsure)) { launchCurrentTrack(); return; }
+    setStatus(tr("Starting sound…"));
+    m_soundCard.start(SoundCardEnsure, {QStringLiteral("30")});
+}
+
+void LocalPlayback::launchCurrentTrack()
 {
     if (m_currentTrack < 0 || m_currentTrack >= m_tracks.size()) return;
     m_userStopped = false; m_paused = false; setStatus(QString());

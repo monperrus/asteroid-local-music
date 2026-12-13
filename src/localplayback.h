@@ -48,6 +48,7 @@ signals:
     void outputChanged();
 private:
     void startCurrentTrack();
+    void launchCurrentTrack();
     void readPlayerOutput();
     void finishTrack(bool reachedEnd);
     void playTrack(int index);
@@ -66,6 +67,7 @@ private:
     void loadTracks(bool preserveSelection = false);
     QStringList m_tracks;
     QProcess m_process;
+    QProcess m_soundCard;   // watch-audio-ensure while it brings the card up
     QTimer m_sinkWatcher;
     SpeakerAmp m_amplifier;
     QString m_sink;
